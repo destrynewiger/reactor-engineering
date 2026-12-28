@@ -594,6 +594,8 @@ def local_model():
 def detect():
     """Build the routes from what this computer already has. Cheapest first."""
     has = {n: shutil.which(n) for n in ("claude", "codex", "hermes")}
+    if has["claude"] or has["codex"]:
+        has["hermes"] = None  # Hermes can carry many tools and memories, so it only joins when you add it.
     model = local_model()
     local = [{"name": "local", "ollama": model}] if model else []
     readers = [r for r in (CLAUDE_READ, CODEX_READ, HERMES) if has[r["name"]]]

@@ -80,6 +80,7 @@ Each job has its own list of models in `config.json`, from cheapest to strongest
 - **check** grades it.
 
 `init` fills these lists from what your computer already has: Ollama, Claude Code, Codex and Hermes.
+Hermes joins by itself only if it is the only agent, because it can carry many tools. You can add it by hand.
 The loop starts on the cheapest model. If the answer is unusable or fails the check, it climbs to the next one.
 After three tries, a model that is right less than 60% of the time loses that job for a week. `python3 reactor.py status` shows the scores.
 
