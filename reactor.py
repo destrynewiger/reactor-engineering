@@ -12,6 +12,7 @@ It starts each job on the cheapest model that is good enough, and climbs when th
   python3 reactor.py status     the gauges, and which model does which job
   python3 reactor.py approve ID [ID ...] [note]   let parked actions run, one time
   python3 reactor.py drop ID [ID ...]             throw parked actions away
+  python3 reactor.py doctor     ask every model one tiny question, and show who is ready
   python3 reactor.py models     look again for models on this computer, and use them
   python3 reactor.py watch [HOST ...]             live log of this computer, and of others over ssh
   python3 reactor.py stop       stop after the current action
@@ -242,6 +243,13 @@ def is_down(route):
 
 def all_down(role, cfg):
     return all(is_down(r) for r in cfg["routes"][role])
+
+
+def alert(msg):
+    """Show a notification on a Mac, so a stop never looks like silence."""
+    if sys.platform == "darwin" and not os.environ.get("REACTOR_QUIET"):
+        subprocess.run(["osascript", "-e", f"display notification {json.dumps(msg)} with title \"Reactor\""],
+                       capture_output=True, timeout=20, check=False)
 
 
 def mark_down(route, err):
@@ -489,16 +497,21 @@ def today_count():
     return sum(1 for r in receipts() if r["kind"] == "action" and r["at"][:10] == day)
 
 
-PACE = 15  # Minutes. The hourly limit is spread out, so the loop never burns the whole day in one burst.
+class Pace:
+    """A bucket of starts. It begins full, and it refills evenly, so the loop never burns the whole day in one burst."""
 
+    def __init__(self, cfg):
+        self.size, self.rate = max(1, int(cfg["at_once"])), max(0.1, float(cfg["max_actions_per_hour"])) / 60
+        self.tokens, self.at = float(self.size), time.time()
 
-def pace(cfg):
-    """How many actions may start now, and how many minutes until the next one may start."""
-    share = max(1, round(cfg["max_actions_per_hour"] * PACE / 60))
-    edge = dt.datetime.now().astimezone() - dt.timedelta(minutes=PACE)
-    recent = [t for t in (dt.datetime.fromisoformat(r["at"]) for r in receipts() if r["kind"] == "action") if t > edge]
-    free = share - len(recent)
-    return free, 0 if free > 0 else (sorted(recent)[-share] - edge).total_seconds() / 60
+    def free(self):
+        now_, self.tokens = time.time(), min(self.size, self.tokens + (time.time() - self.at) / 60 * self.rate)
+        self.at = now_
+        return int(self.tokens + 1e-6)
+
+    def wait(self):
+        """Minutes until the next start."""
+        return 0 if self.free() else (1 - self.tokens) / self.rate
 
 
 def nap(minutes):
@@ -594,7 +607,7 @@ def find(q, cfg):
 
 def loop(q, cfg, pool, once):
     busy, failures, dry, fresh, spoke = {}, 0, False, False, time.time()  # busy: running job -> ("find" | "prep" | "do", action id)
-    room = max(1, int(cfg["at_once"]))
+    room, pace, told = max(1, int(cfg["at_once"])), Pace(cfg), None
     while True:
         for job in [j for j in busy if j.done()]:
             kind, _ = busy.pop(job)
@@ -603,6 +616,8 @@ def loop(q, cfg, pool, once):
                 dry = result in ("dry", "failed")  # Do not ask again at once.
             elif result == "done":
                 fresh = True  # A finished action can make new ones possible.
+            if kind == "do" and result in ("again", "down"):
+                pace.tokens += 1  # A handoff is the same action, so it does not wait again.
             if result == "failed":
                 failures += 1
             elif kind != "prep" and result != "down":
@@ -612,6 +627,7 @@ def loop(q, cfg, pool, once):
             if failures >= cfg["stop_after_failures_in_a_row"]:
                 log("stop", reason=f"{failures} failures in a row")
                 say(f"{failures} failures in a row. Shutting down so you can look.")
+                alert(f"Stopped after {failures} failures in a row. Look at the log.")
             return
         apply_decisions(q)
         full = today_count() + sum(k == "do" for k, _ in busy.values()) >= cfg["max_actions_per_day"]
@@ -637,9 +653,10 @@ def loop(q, cfg, pool, once):
             if unpacked and "prep" not in kinds and len(busy) < room and "prep" not in offline:  # One waiting action gets ready.
                 a = max(unpacked, key=lambda a: a["value"])
                 busy[pool.submit(prep, q, a, cfg)] = ("prep", a["id"])
-            left = min(cfg["max_actions_per_day"] - today_count(), pace(cfg)[0]) - kinds.count("do")
+            left = min(cfg["max_actions_per_day"] - today_count() - kinds.count("do"), pace.free())
             while ready and len(busy) < room and left > 0 and not {"do", "check"} & set(offline):
                 a, left = ready.pop(0), left - 1
+                pace.tokens -= 1
                 busy[pool.submit(do, q, a, cfg)] = ("do", a["id"])
         if busy:
             futures.wait(busy, timeout=2, return_when=futures.FIRST_COMPLETED)
@@ -652,16 +669,19 @@ def loop(q, cfg, pool, once):
         if full:
             say(f"Daily limit reached ({cfg['max_actions_per_day']} actions). Resting. "
                 "Change max_actions_per_day in config.json for more.")
-        elif ready and not offline and pace(cfg)[0] <= 0:
-            wait = pace(cfg)[1]
-            say(f"PACE     {len(ready)} job(s) ready. The next one starts at {dt.datetime.now() + dt.timedelta(minutes=wait):%H:%M} "
-                f"(max_actions_per_hour: {cfg['max_actions_per_hour']}).")
+        elif ready and not offline and not pace.free():
+            wait = pace.wait()
+            say(f"PAUSE    This is planned. I am still on. The next of {len(ready)} jobs starts at "
+                f"{dt.datetime.now() + dt.timedelta(minutes=wait):%H:%M:%S}.")
             if not once:
                 nap(wait + 0.02)
                 continue
         elif offline:
             what = "do anything" if len(offline) == len(ROLES) else " or ".join(offline)
             say(f"No online model can {what} right now. I try again every 5 minutes. After you sign in, I continue by myself.")
+            if told != offline:
+                alert("No model is online. Sign in again. I continue by myself after that.")
+            told = offline
         else:
             say("Nothing to do right now. Resting.")
         if once:
@@ -779,6 +799,25 @@ def detect():
     checkers = [r for r in readers if r["name"] != workers[0]["name"]] + [r for r in readers if r["name"] == workers[0]["name"]]
     # A local model gets text only. It cannot open your files, so it may suggest work, but it may not write the final words.
     return {"find": local + readers, "prep": readers, "do": workers, "check": checkers}
+
+
+def doctor():
+    """Ask every model one tiny question before you trust the loop with a night."""
+    cfg = config()
+    seen, bad = {}, 0
+    for role in ROLES:
+        for route in cfg["routes"][role]:
+            seen.setdefault(json.dumps({k: v for k, v in route.items() if k != "name"}), (route, []))[1].append(role)
+    with futures.ThreadPoolExecutor(max_workers=6) as pool:
+        tests = [(route, roles, pool.submit(ask, route, 'Return only this JSON: {"ok": true}', cfg)) for route, roles in seen.values()]
+        for route, roles, test in tests:
+            data, err = test.result()
+            bad += not data
+            print(f"  {'READY  ' if data else 'OFFLINE'}  {route['name']:14} {', '.join(roles)}" + ("" if data else f"\n           {str(err)[-220:]}"))
+    alone = [role for role in ROLES if len({r["name"] for r in cfg["routes"][role]}) < 2]
+    if alone:
+        print(f"\n  No backup model for: {', '.join(alone)}. One problem with that model stops the loop. Try: python3 reactor.py models")
+    print("\nEvery model answered.\n" if not bad else f"\n{bad} model setting(s) did not answer. The loop uses the others.\n")
 
 
 def models():
@@ -932,8 +971,8 @@ def main():
         STATE.mkdir(parents=True, exist_ok=True)
         STOP.touch()
         print("The reactor stops after the current action.")
-    elif cmd in ("init", "status", "tray", "service", "models"):
-        {"init": init, "status": status, "tray": tray, "service": service, "models": models}[cmd]()
+    elif cmd in ("init", "status", "tray", "service", "models", "doctor"):
+        {"init": init, "status": status, "tray": tray, "service": service, "models": models, "doctor": doctor}[cmd]()
     else:
         print(__doc__)
 
