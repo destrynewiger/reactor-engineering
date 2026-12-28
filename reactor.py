@@ -580,14 +580,14 @@ def decide(verb, args):
 
 
 def local_model():
-    """The biggest chat model in Ollama that fits in half of this computer's memory."""
+    """The biggest chat model in Ollama that fits in half of this computer's memory. Tiny ones cannot plan."""
     try:
         with urllib.request.urlopen("http://127.0.0.1:11434/api/tags", timeout=3) as r:
             models = json.loads(r.read())["models"]
         room = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2
     except (OSError, ValueError, KeyError):
         return None
-    fits = [m for m in models if m["size"] < room and not re.search(r"embed|vl\b|coder|vision", m["name"])]
+    fits = [m for m in models if 3e9 < m["size"] < room and not re.search(r"embed|vl\b|coder|vision", m["name"])]
     return max(fits, key=lambda m: m["size"])["name"] if fits else None
 
 
