@@ -88,7 +88,7 @@ A local model is a route like this:
 
     {"name": "local", "ollama": "qwen3.5:9b"}
 
-Local models here can only return text. They have no tools, so they can find and prepare, but they cannot send, buy or delete.
+Local models here can only return text. They have no tools, so they cannot open your files, send, buy or delete. By default they only get the find job. On the first live run, a 7B model found usable ideas in 17 seconds, then invented a patch for a file that it could not see. So the prep job starts with a model that can read.
 That also makes this a safe place for an uncensored model. Do not move one into `do`: an agent that never says no also says yes to a scam it reads.
 
 Any other command works too, if it reads the prompt from stdin:
