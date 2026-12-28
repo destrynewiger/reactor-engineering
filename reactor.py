@@ -87,9 +87,17 @@ Open the evidence yourself. Do not trust the summary. Do not fix anything.
 Return only JSON: {{"pass":true|false,"reason":"one sentence that names what you opened"}}"""
 
 READ_ONLY = "Read,Glob,Grep,WebSearch"
-CLAUDE_READ = {"name": "claude", "cmd": ["claude", "-p", "--max-budget-usd", "1", "--allowedTools", READ_ONLY]}
+READ_WRITE = "Read,Write,Edit,Glob,Grep,WebSearch"
+
+
+def only(tools):
+    """--allowedTools alone is not a limit: it only skips the question. --tools and --strict-mcp-config are the limit."""
+    return ["--strict-mcp-config", "--tools", tools, "--allowedTools", tools]
+
+
+CLAUDE_READ = {"name": "claude", "cmd": ["claude", "-p", "--max-budget-usd", "2", *only(READ_ONLY)]}
 CLAUDE_WRITE = {"name": "claude", "cmd": ["claude", "-p", "--max-budget-usd", "3", "--permission-mode", "acceptEdits",
-                                          "--allowedTools", "Read,Write,Edit,Glob,Grep,WebSearch"]}
+                                          *only(READ_WRITE)]}
 CODEX_READ = {"name": "codex", "cmd": ["codex", "exec", "--skip-git-repo-check", "--sandbox", "read-only", "-"]}
 CODEX_WRITE = {"name": "codex", "cmd": ["codex", "exec", "--skip-git-repo-check", "--sandbox", "workspace-write", "-"]}
 HERMES = {"name": "hermes", "cmd": ["hermes", "chat", "--query-file", "-", "--oneshot", "--toolsets", "file,search"]}
@@ -200,7 +208,8 @@ def ask(route, prompt, cfg):
         return None, f"no answer in {cfg['max_minutes_per_action']} minutes"
     data = last_json(p.stdout)
     if data is None:
-        return None, f"no JSON in the answer (exit {p.returncode}): {(p.stderr or p.stdout)[-300:].strip()}"
+        return None, f"no JSON in the answer (exit {p.returncode}): " + " | ".join(
+            t.strip()[-300:] for t in (p.stdout, p.stderr) if t.strip())
     return data, None
 
 
@@ -742,6 +751,10 @@ def models():
     """Add models that are on this computer but not in config.json. Your own routes stay as they are."""
     cfg = json.loads(CONFIG.read_text()) if CONFIG.exists() else dict(DEFAULTS)
     routes, new = cfg.setdefault("routes", {}), detect()
+    for cmd in [r["cmd"] for mine in routes.values() for r in mine if r.get("cmd")]:
+        if pathlib.Path(cmd[0]).name == "claude" and "--allowedTools" in cmd and "--tools" not in cmd:
+            i = cmd.index("--allowedTools")  # Older config files did not really limit the tools. See only().
+            cmd[i:i] = only(cmd[i + 1])[:3]
     for role in ROLES:
         mine = routes.setdefault(role, [])
         have = {r["name"] for r in mine} | {pathlib.Path(r["cmd"][0]).name for r in mine if r.get("cmd")}

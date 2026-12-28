@@ -61,7 +61,7 @@ Set these in `config.json`.
 - **Never** (`never`): starts as `pay`, `delete` and `login`. You do these yourself.
 
 **The lights are a plan, not a lock.** The agent labels its own actions, and it can label one wrong.
-The real lock is the tools you hand it. By default, Claude Code gets file and search tools only, so it cannot send, buy or run commands.
+The real lock is the tools you hand it. By default, Claude Code gets file and search tools only (`--tools` and `--strict-mcp-config`), so it cannot run commands or use your connected apps. `--allowedTools` alone does not do this. Did you install before December 28, 2026? Run `python3 reactor.py models` one time to fix your config.
 Codex, if you have it, can run commands, but only inside its own sandbox for the work folder.
 Add a tool only when you are ready for the agent to use it.
 
