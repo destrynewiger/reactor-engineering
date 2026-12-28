@@ -67,7 +67,7 @@ Add a tool only when you are ready for the agent to use it.
 
 ## Limits that ship on
 
-25 actions a day. 30 minutes per model call. 2 tries per action. It shuts down after 4 failures in a row.
+50 actions a day. 3 jobs at the same time. 30 minutes per model call. 2 tries per action. It shuts down after 4 failures in a row.
 A message or post never retries by itself, because the first try may already be out.
 
 ## The model ladder
@@ -90,6 +90,9 @@ A local model is a route like this:
 
 Local models here can only return text. They have no tools, so they cannot open your files, send, buy or delete. By default they only get the find job. On the first live run, a 7B model found usable ideas in 17 seconds, then invented a patch for a file that it could not see. So the prep job starts with a model that can read.
 That also makes this a safe place for an uncensored model. Do not move one into `do`: an agent that never says no also says yes to a scam it reads.
+
+**When a model signs out or hits its limit,** the loop says so, gives you the sign-in command, and uses the next model on the list. It tries the first one again every 5 minutes. If every model is offline, it waits and then continues by itself.
+Did you install a new agent after `init`? Run `python3 reactor.py models` to add it.
 
 Any other command works too, if it reads the prompt from stdin:
 
