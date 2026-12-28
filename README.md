@@ -5,7 +5,8 @@
 A small loop that keeps an AI agent working toward one goal.
 
 It finds the next action, does it, has a second agent check it, writes a receipt, and goes again.
-When something needs you, it parks that item and takes the next one.
+When something needs you, it parks that item, gets it ready, and takes the next one.
+It starts each job on the cheapest model that is good enough.
 
 One Python file. Nothing to install except an agent you already use.
 
@@ -26,16 +27,25 @@ You need Python 3.9 or newer on macOS or Linux (on Windows, use WSL), and one ag
 
        python3 reactor.py run
 
-4. Later, look at what it did and what waits for you:
+4. Open your tray when you want to:
 
-       python3 reactor.py status
+       python3 reactor.py tray
 
-5. Say yes or no to a parked item:
+5. Say yes or no. One command can hold many numbers:
 
-       python3 reactor.py approve 7 "keep it under 50 words"
+       python3 reactor.py approve 2 5 7
+       python3 reactor.py approve 9 "keep it under 50 words"
        python3 reactor.py drop 8
 
 Stop it any time with `python3 reactor.py stop`.
+
+## The tray: tomorrow, prepared today
+
+A parked item is not just a question. The reactor prepares it first: which page to open, what to click, who gets it, and the exact words that go out.
+The finder also looks 24 hours ahead, so timed work is ready before it is due.
+
+The tray starts with one list of every sign-in you need. Do those first, then say yes to the rest.
+The worker must use the words you approved. If the real page is different, it stops and parks the item again.
 
 ## The two gauges
 
@@ -56,23 +66,33 @@ Add a tool only when you are ready for the agent to use it.
 
 ## Limits that ship on
 
-25 actions a day. 30 minutes per action. 2 tries per action. It shuts down after 4 failures in a row.
+25 actions a day. 30 minutes per model call. 2 tries per action. It shuts down after 4 failures in a row.
 A message or post never retries by itself, because the first try may already be out.
 
-## Use a different agent
+## The model ladder
 
-Every command must read the prompt from stdin. Change `finder_cmd`, `worker_cmd` and `checker_cmd`.
+Each job has its own list of models in `config.json`, from cheapest to strongest:
 
-Codex:
+- **find** picks the next move.
+- **prep** gets waiting items ready.
+- **do** does the work.
+- **check** grades it.
 
-    "finder_cmd":  ["codex", "exec", "--skip-git-repo-check", "--sandbox", "read-only", "-"]
-    "worker_cmd":  ["codex", "exec", "--skip-git-repo-check", "--sandbox", "workspace-write", "-"]
+`init` fills these lists from what your computer already has: Ollama, Claude Code, Codex and Hermes.
+The loop starts on the cheapest model. If the answer is unusable or fails the check, it climbs to the next one.
+After three tries, a model that is right less than 60% of the time loses that job for a week. `python3 reactor.py status` shows the scores.
 
-Hermes (limit its toolsets, because it can have many):
+A local model is a route like this:
 
-    "worker_cmd":  ["hermes", "chat", "--query-file", "-", "--oneshot", "--toolsets", "file,search"]
+    {"name": "local", "ollama": "qwen3.5:9b"}
 
-A good trick: use a different model for `checker_cmd`. Two models make different mistakes.
+Local models here can only return text. They have no tools, so they can find and prepare, but they cannot send, buy or delete.
+That also makes this a safe place for an uncensored model. Do not move one into `do`: an agent that never says no also says yes to a scam it reads.
+
+Any other command works too, if it reads the prompt from stdin:
+
+    {"name": "codex", "cmd": ["codex", "exec", "--skip-git-repo-check", "--sandbox", "workspace-write", "-"]}
+    {"name": "hermes", "cmd": ["hermes", "chat", "--query-file", "-", "--oneshot", "--toolsets", "file,search"]}
 
 ## Keep it on
 
@@ -93,7 +113,7 @@ Any old laptop works, because the model runs elsewhere. Turn sleep off.
 
 ## Status
 
-Version 0.1. Tested with a simulated agent. If it breaks with yours, open an issue and paste the last lines of the output.
+Version 0.2. Early. If it breaks with yours, open an issue and paste the last lines of the output.
 
 ## More from me
 
