@@ -47,7 +47,8 @@ DOWN = {}                     # Models that are signed out or out of quota: name
 RETRY_DOWN = 300              # Seconds. A model that is down gets a new try every 5 minutes.
 SIGN_IN = {"claude": "claude auth login", "codex": "codex login"}
 UNAVAILABLE = re.compile(r"authenticat|oauth|unauthorized|not logged in|log ?in again|please run /login|\b401\b|\b429\b|"
-                         r"(usage|rate|session|weekly|5-hour) limit|hit your limit|limit reached|quota", re.I)
+                         r"(usage|rate|session|weekly|5-hour) limit|hit your limit|limit reached|quota|"
+                         r"connection refused|econnrefused|connection error", re.I)
 
 FINDER = """You find the next actions for an autonomous worker. Do not do the actions. It is now {now}.
 Read the charter, the receipts and the open actions. You may look at files and sources to learn what is true now.
@@ -245,7 +246,7 @@ def mark_down(route, err):
     if new:
         tool = pathlib.Path(route["cmd"][0]).name if route.get("cmd") else "ollama"
         fix = f"Fix: {SIGN_IN[tool]}" if tool in SIGN_IN else f"Open {tool} and look."
-        say(f"OFFLINE  {name} is signed out, missing or out of quota. {fix}\n           ({err[-160:]})")
+        say(f"OFFLINE  {name} is signed out, missing, out of quota or cannot connect. {fix}\n           ({err[-160:]})")
 
 
 def call(role, prompt, cfg, valid, first=None):
