@@ -61,7 +61,8 @@ Set these in `config.json`.
 - **Never** (`never`): starts as `pay`, `delete` and `login`. You do these yourself.
 
 **The lights are a plan, not a lock.** The agent labels its own actions, and it can label one wrong.
-The real lock is the tools you hand it. The default setup gives Claude Code file and search tools only, so it cannot send, buy or run commands.
+The real lock is the tools you hand it. By default, Claude Code gets file and search tools only, so it cannot send, buy or run commands.
+Codex, if you have it, can run commands, but only inside its own sandbox for the work folder.
 Add a tool only when you are ready for the agent to use it.
 
 ## Limits that ship on
