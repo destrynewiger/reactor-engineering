@@ -68,7 +68,7 @@ Add a tool only when you are ready for the agent to use it.
 
 ## Limits that ship on
 
-50 actions a day. 3 jobs at the same time. 30 minutes per model call. 2 tries per action. It shuts down after 4 failures in a row.
+50 actions a day, spread out: at most 12 an hour. 3 jobs at the same time. 30 minutes per model call. 2 tries per action. It shuts down after 4 failures in a row.
 A message or post never retries by itself, because the first try may already be out.
 
 ## The model ladder
@@ -105,6 +105,7 @@ Any other command works too, if it reads the prompt from stdin:
     python3 reactor.py service
 
 This writes a service file for launchd (macOS) or systemd (Omarchy, Ubuntu, Mint) and prints the one command that starts it.
+Watch it work with `python3 reactor.py watch`. Add ssh names to see your other computers in the same window: `python3 reactor.py watch mini hp`.
 Any old laptop works, because the model runs elsewhere. Turn sleep off.
 
 ## Safety
