@@ -347,7 +347,9 @@ def do(q, a, cfg):
     say(f"START    #{a['id']} {a['title']}")
     job = json.dumps({k: a.get(k) for k in ("title", "why", "check", "effect", "note", "feedback", "pack")}, indent=2)
     climb = start_at("do", cfg) + a["tries"] - 1  # The second try goes to the next model up.
-    out, err, name = call("do", WORKER.format(effect=a["effect"]) + context(q) + "\n\n# YOUR ACTION\n" + job, cfg,
+    # A "read" job may still save its notes when you allow files, so a wrong label does not park it.
+    limit = "write" if a["effect"] == "read" and "write" in cfg["allow"] else a["effect"]
+    out, err, name = call("do", WORKER.format(effect=limit) + context(q) + "\n\n# YOUR ACTION\n" + job, cfg,
                           lambda d: d.get("status") in ("done", "parked", "failed"), climb)
     risky = a["effect"] not in ("read", "write")
     if out and out.get("status") == "parked":
@@ -474,12 +476,17 @@ def run(once=False):
             waiting = [a for a in q if "pack" not in a and (a["state"] == "parked" or a["state"] == "ready" and not due(a))]
             if waiting:  # Front-load: one waiting action gets ready on every pass.
                 prep(q, max(waiting, key=lambda a: a["value"]), cfg)
-            ready = [a for a in q if a["state"] == "ready" and due(a)]
+            ready, err = [a for a in q if a["state"] == "ready" and due(a)], None
             if len(ready) < cfg["find_when_ready_below"] and not (dry and ready):  # Do not ask a dry finder twice.
                 out, err, name = call("find", FINDER.format(n=5, effects="|".join(EFFECTS), now=now()[:16].replace("T", " "))
                                       + context(q), cfg, usable(q))
                 n = add(q, (out or {}).get("actions", []))
-                say(f"FOUND    {n} new action(s)" + (f"  (by {name})" if name else ""))
+                if err:
+                    tool = cfg["routes"]["find"][-1].get("cmd", ["ollama"])[0]
+                    say(f"NO ANSWER  The agent gave no usable answer: {err}\n"
+                        f"  Run '{tool}' by itself in a terminal. Check that it works and that you are signed in.")
+                else:
+                    say(f"FOUND    {n} new action(s)" + (f"  (by {name})" if name else ""))
                 failures += 1 if err else 0
                 dry = not n
                 if n:
@@ -491,7 +498,8 @@ def run(once=False):
             if not ready:
                 if any("pack" not in a for a in q if a["state"] == "parked" or a["state"] == "ready" and not due(a)):
                     continue  # Quiet time is prep time.
-                say("Nothing to do right now. Resting.")
+                say("No new work, because the agent did not give a usable answer. Resting." if err
+                    else "Nothing to do right now. Resting.")
                 if once:
                     break
                 later = [a["when"] for a in q if a["state"] == "ready" and not due(a)]
@@ -623,6 +631,11 @@ QUESTIONS = (
 def init():
     if CHARTER.exists():
         sys.exit("CHARTER.md is already here. Edit it, or delete it and run init again.")
+    no_agent = not CONFIG.exists() and not any(shutil.which(n) for n in ("claude", "codex", "hermes"))
+    if no_agent:
+        print("\nWARNING: No agent command found. Reactor needs one of these: claude, codex, hermes.\n"
+              "Press Ctrl+C now, install one, sign in to it, and run init again.\n"
+              "If you continue, config.json will expect Claude Code, and `run` will not work until you install it.")
     print("\nFive questions. One line each. You can edit CHARTER.md later.\n")
     a = {k: (input(q + "\n> ").strip() or "[FILL IN]") for k, q in QUESTIONS}
     CHARTER.write_text(f"""# Charter
@@ -649,7 +662,8 @@ def init():
     if not CONFIG.exists():
         cfg = {**DEFAULTS, "routes": detect()}
         CONFIG.write_text(json.dumps(cfg, indent=2) + "\n")
-        print("\nModels on this computer, cheapest first:")
+        print("\nNo agent command found. config.json expects Claude Code:" if no_agent
+              else "\nModels on this computer, cheapest first:")
         for role in ROLES:
             print(f"  {role:6} {'  >  '.join(x.get('ollama') or x['name'] for x in cfg['routes'][role])}")
     print("\nDone. Next: python3 reactor.py run\n")
