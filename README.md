@@ -10,6 +10,8 @@ It starts each job on the cheapest model that is good enough.
 
 One Python file. Nothing to install except an agent you already use.
 
+**New here? [Read the story with the big pictures](https://alex941640.substack.com/p/why-do-ai-agents-stop-and-the-nuclear).** It takes 7 minutes.
+
 ## Start
 
 You need Python 3.9 or newer on macOS or Linux (on Windows, use WSL), and one agent command: Claude Code, Codex or Hermes.
@@ -125,6 +127,7 @@ Version 0.2. Early. If it breaks with yours, open an issue and paste the last li
 
 ## More from me
 
+[newiger.xyz](https://newiger.xyz) is where I write and show everything I build.
 [Agent Screen](https://github.com/destrynewiger/agent-screen) shows every computer in your agent fleet on one page.
 [OpenAgenticOS](https://github.com/destrynewiger/OpenAgenticOS) is a local dashboard for the agent tools on your machine.
 [Goldfish](https://github.com/destrynewiger/goldfish) remembers which project you were in, on every computer.
