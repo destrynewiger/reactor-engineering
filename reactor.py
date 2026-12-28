@@ -96,11 +96,13 @@ def only(tools):
     return ["--strict-mcp-config", "--tools", tools, "--allowedTools", tools]
 
 
+# Codex brings the apps that you connected to it. These two switches take away the tools that send, post or delete.
+NO_SENDING = ["-c", "apps._default.destructive_enabled=false", "-c", "apps._default.open_world_enabled=false"]
 CLAUDE_READ = {"name": "claude", "cmd": ["claude", "-p", "--max-budget-usd", "2", *only(READ_ONLY)]}
 CLAUDE_WRITE = {"name": "claude", "cmd": ["claude", "-p", "--max-budget-usd", "3", "--permission-mode", "acceptEdits",
                                           *only(READ_WRITE)]}
-CODEX_READ = {"name": "codex", "cmd": ["codex", "exec", "--skip-git-repo-check", "--sandbox", "read-only", "-"]}
-CODEX_WRITE = {"name": "codex", "cmd": ["codex", "exec", "--skip-git-repo-check", "--sandbox", "workspace-write", "-"]}
+CODEX_READ = {"name": "codex", "cmd": ["codex", "exec", "--skip-git-repo-check", "--sandbox", "read-only", *NO_SENDING, "-"]}
+CODEX_WRITE = {"name": "codex", "cmd": ["codex", "exec", "--skip-git-repo-check", "--sandbox", "workspace-write", *NO_SENDING, "-"]}
 HERMES = {"name": "hermes", "cmd": ["hermes", "chat", "--query-file", "-", "--oneshot", "--toolsets", "file,search"]}
 
 DEFAULTS = {
@@ -756,6 +758,8 @@ def models():
         if pathlib.Path(cmd[0]).name == "claude" and "--allowedTools" in cmd and "--tools" not in cmd:
             i = cmd.index("--allowedTools")  # Older config files did not really limit the tools. See only().
             cmd[i:i] = only(cmd[i + 1])[:3]
+        if pathlib.Path(cmd[0]).name == "codex" and cmd[-1] == "-" and NO_SENDING[1] not in cmd:
+            cmd[-1:] = [*NO_SENDING, "-"]
     for role in ROLES:
         mine = routes.setdefault(role, [])
         have = {r["name"] for r in mine} | {pathlib.Path(r["cmd"][0]).name for r in mine if r.get("cmd")}

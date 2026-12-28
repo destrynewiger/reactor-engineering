@@ -63,6 +63,7 @@ Set these in `config.json`.
 **The lights are a plan, not a lock.** The agent labels its own actions, and it can label one wrong.
 The real lock is the tools you hand it. By default, Claude Code gets file and search tools only (`--tools` and `--strict-mcp-config`), so it cannot run commands or use your connected apps. `--allowedTools` alone does not do this. Did you install before December 28, 2026? Run `python3 reactor.py models` one time to fix your config.
 Codex, if you have it, can run commands, but only inside its own sandbox for the work folder.
+Codex can also use the apps that you connected to it, such as your mail. The default switches take away the tools that send, post or delete, but it can still read your mail and write drafts.
 Add a tool only when you are ready for the agent to use it.
 
 ## Limits that ship on
@@ -96,7 +97,7 @@ Did you install a new agent after `init`? Run `python3 reactor.py models` to add
 
 Any other command works too, if it reads the prompt from stdin:
 
-    {"name": "codex", "cmd": ["codex", "exec", "--skip-git-repo-check", "--sandbox", "workspace-write", "-"]}
+    {"name": "codex", "cmd": ["codex", "exec", "--skip-git-repo-check", "--sandbox", "workspace-write", "-c", "apps._default.destructive_enabled=false", "-c", "apps._default.open_world_enabled=false", "-"]}
     {"name": "hermes", "cmd": ["hermes", "chat", "--query-file", "-", "--oneshot", "--toolsets", "file,search"]}
 
 ## Keep it on
