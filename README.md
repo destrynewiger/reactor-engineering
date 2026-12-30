@@ -4,7 +4,7 @@
 
 A small loop that keeps an AI agent working toward one goal.
 
-It finds the next action, does it, has a second agent check it, writes a receipt, and goes again.
+It finds the next action, does it, asks for a separate check (sometimes from the same model), writes a receipt, and goes again.
 When something needs you, it parks that item, gets it ready, and takes the next one.
 It starts each job on the cheapest model that is good enough.
 
@@ -25,11 +25,19 @@ You need Python 3.9 or newer on macOS or Linux (on Windows, use WSL), and one ag
 
        python3 reactor.py init
 
-3. Turn it on:
+   Example answers, with a copy of your project in `work/my-agent`:
+
+       A stranger can install and start the agent in my-agent/ with only its README.
+       The number of OPEN lines in my-agent/SNAGS.md. Target: 0 after every README step is checked.
+       A list of steps that do not match the code. A corrected README.
+       Never change any file in my-agent/ except README.md and SNAGS.md.
+       Take the shorter one.
+
+3. Turn it on. This calls your agents again and again, and that can cost money or use up your plan. For a small first day, set `max_actions_per_day` to 3 in `config.json` first.
 
        python3 reactor.py run
 
-4. Open your tray when you want to:
+4. The reactor keeps that terminal busy. To see your tray, open a second terminal in the same folder:
 
        python3 reactor.py tray
 
@@ -52,7 +60,7 @@ The worker must use the words you approved. If the real page is different, it st
 ## The two gauges
 
 - **k** is how often the chain continues without you. At 0.90 you get about 10 actions per touch. At 0.99, about 100.
-- **yield** is how often the work passed the check. High k with low yield is busywork. Fix the charter, not the loop.
+- **yield** is the share of action receipts marked done. Parked and failed tries count against it. High k with low yield is busywork. Fix the charter, not the loop.
 
 ## The three lights
 
@@ -63,14 +71,17 @@ Set these in `config.json`.
 - **Never** (`never`): starts as `pay`, `delete` and `login`. You do these yourself.
 
 **The lights are a plan, not a lock.** The agent labels its own actions, and it can label one wrong.
-The real lock is the tools you hand it. By default, Claude Code gets file and search tools only (`--tools` and `--strict-mcp-config`), so it cannot run commands or use your connected apps. `--allowedTools` alone does not do this. Did you install before December 28, 2026? Run `python3 reactor.py models` one time to fix your config.
+The real lock is the tools you hand it. By default, Claude Code gets file and search tools only (`--tools` and `--strict-mcp-config`), so it cannot run commands or use your connected apps. `--allowedTools` alone does not do this. Your own `CLAUDE.md` and hooks still load, from the work folder and `~/.claude`, and a hook can run commands. Did you install an earlier version? Stop the reactor, run `git pull`, run `python3 reactor.py models` once to fix your config, and start it again.
 Codex, if you have it, can run commands, but only inside its own sandbox for the work folder.
 Codex can also use the apps that you connected to it, such as your mail. The default switches take away the tools that send, post or delete, but it can still read your mail and write drafts.
 Add a tool only when you are ready for the agent to use it.
 
 ## Limits that ship on
 
-50 actions a day, spread out: at most 12 an hour. 3 jobs at the same time. 30 minutes per model call. 2 tries per action. It shuts down after 4 failures in a row.
+50 actions a day, spread out: at most 12 an hour, plus a burst of up to 3. 3 jobs at the same time. 30 minutes per model call. 2 tries per action. It shuts down after 4 failures in a row.
+
+**Money:** each Claude Code call has a budget of $3 to do the work, and $2 to find, prepare or check it. A call can end slightly over its budget. If you pay by API, work plus check can reach $5 per action with Claude Code alone, so 50 actions could reach $250 a day. On a subscription, it uses your plan limits instead. Finding and preparing come on top. The kit sets no dollar limit for Codex or Hermes.
+
 A message or post never retries by itself, because the first try may already be out.
 
 ## The model ladder
@@ -96,7 +107,7 @@ That also makes this a safe place for an uncensored model. Do not move one into 
 
 **When a model signs out or hits its limit,** the loop says so, gives you the sign-in command, and uses the next model on the list. It tries the first one again every 5 minutes. If every model is offline, it waits and then continues by itself.
 **Before you leave it alone for a night,** run `python3 reactor.py doctor`. It asks every model one tiny question, and it warns you when a job has no backup model.
-Did you install a new agent after `init`? Run `python3 reactor.py models` to add it.
+Did you install a new agent after `init`? Run `python3 reactor.py models` to add it. Exception: if Claude Code or Codex is installed, this skips Hermes. Add the `hermes` line below to `config.json` by hand.
 
 Any other command works too, if it reads the prompt from stdin:
 

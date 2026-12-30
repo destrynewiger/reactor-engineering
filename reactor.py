@@ -95,8 +95,8 @@ READ_WRITE = "Read,Write,Edit,Glob,Grep,WebSearch"
 
 
 def only(tools):
-    """--allowedTools alone is not a limit: it only skips the question. --tools and --strict-mcp-config are the limit."""
-    return ["--strict-mcp-config", "--tools", tools, "--allowedTools", tools]
+    """--tools is the limit. --allowedTools skips the question, in every folder. So acceptEdits, not this, approves edits."""
+    return ["--strict-mcp-config", "--tools", tools, "--allowedTools", ",".join(t for t in tools.split(",") if t not in ("Write", "Edit"))]
 
 
 # Codex brings the apps that you connected to it. These two switches take away the tools that send, post or delete.
@@ -269,6 +269,7 @@ def call(role, prompt, cfg, valid, first=None):
     for route in [r for r in routes[first:] if not is_down(r)] or [r for r in routes if not is_down(r)]:
         if HALT.is_set():
             return None, "stopped", None
+        say(f"ASKING   {route['name']} ({role}). This can take up to {cfg['max_minutes_per_action']} minutes.")
         began = time.time()
         data, err = ask(route, prompt, cfg)
         if HALT.is_set() and data is None:
@@ -598,7 +599,8 @@ def find(q, cfg):
     if err:
         if HALT.is_set() or all_down("find", cfg):
             return "down"
-        say(f"NO ANSWER  The agents gave no usable answer: {err}")
+        say(f"NO ANSWER  The agents gave no usable answer: {err}\n"
+            "           After you fix it, press Ctrl+C and start run again. Then you do not have to wait.")
         return "failed"
     n = add(q, out.get("actions", []))
     say(f"FOUND    {n} new action(s)" + (f"  (by {name})" if name else ""))
@@ -694,7 +696,7 @@ def loop(q, cfg, pool, once):
 
 
 def status():
-    rs = receipts()
+    cfg, rs = config(), receipts()
     acts = [r for r in rs if r["kind"] == "action"][-100:]
     start = acts[0]["at"] if acts else ""
     touches = max(1, sum(1 for r in rs if r["kind"] == "human" and r["at"] >= start)) if acts else 0
@@ -703,14 +705,13 @@ def status():
     if acts:
         k = max(0.0, 1 - touches / len(acts))
         print(f"  k      {k:.2f}   how often the chain continues without you ({len(acts)} actions, {touches} touches)")
-        print(f"  yield  {done / len(acts):.0%}    how often the work passed the check ({done} of {len(acts)})")
+        print(f"  yield  {done / len(acts):.0%}    share of action receipts marked done ({done} of {len(acts)})")
     else:
         print("  No actions yet.")
     q = load_queue()
     print(f"  queue  {dict(collections.Counter(a['state'] for a in q)) or 'empty'}")
     parked = sum(1 for a in q if a["state"] == "parked")
     print("\nWHO DOES WHAT (cheapest first, share of good answers)")
-    cfg = config()
     for role in ROLES:
         bits = []
         for route in cfg["routes"][role]:
@@ -828,6 +829,9 @@ def models():
         if pathlib.Path(cmd[0]).name == "claude" and "--allowedTools" in cmd and "--tools" not in cmd:
             i = cmd.index("--allowedTools")  # Older config files did not really limit the tools. See only().
             cmd[i:i] = only(cmd[i + 1])[:3]
+        if pathlib.Path(cmd[0]).name == "claude" and "--allowedTools" in cmd and "acceptEdits" in cmd:
+            i = cmd.index("--allowedTools") + 1  # Older config files also approved edits outside the work folder.
+            cmd[i] = only(cmd[i])[-1]
         if pathlib.Path(cmd[0]).name == "codex" and cmd[-1] == "-" and NO_SENDING[1] not in cmd:
             cmd[-1:] = [*NO_SENDING, "-"]
     for role in ROLES:
@@ -850,14 +854,18 @@ QUESTIONS = (
 
 def init():
     if CHARTER.exists():
-        sys.exit("CHARTER.md is already here. Edit it, or delete it and run init again.")
+        sys.exit("CHARTER.md is already here. Edit it, or delete it and run init again.\n"
+                 "Did you install a new agent? Run: python3 reactor.py models")
     no_agent = not CONFIG.exists() and not any(tool(n) for n in ("claude", "codex", "hermes"))
     if no_agent:
         print("\nWARNING: No agent command found. Reactor needs one of these: claude, codex, hermes.\n"
               "Press Ctrl+C now, install one, sign in to it, and run init again.\n"
-              "If you continue, config.json will expect Claude Code, and `run` will not work until you install it.")
+              "If you continue, config.json will expect Claude Code. If you install a different one later, run: python3 reactor.py models")
     print("\nFive questions. One line each. You can edit CHARTER.md later.\n")
-    a = {k: (input(q + "\n> ").strip() or "[FILL IN]") for k, q in QUESTIONS}
+    try:
+        a = {k: (input(q + "\n> ").strip() or "[FILL IN]") for k, q in QUESTIONS}
+    except (KeyboardInterrupt, EOFError):
+        sys.exit("\nStopped. Nothing was saved.")
     CHARTER.write_text(f"""# Charter
 
 ## Goal
@@ -886,7 +894,10 @@ def init():
               else "\nModels on this computer, cheapest first:")
         for role in ROLES:
             print(f"  {role:6} {'  >  '.join(x.get('ollama') or x['name'] for x in cfg['routes'][role])}")
-    print("\nDone. Next: python3 reactor.py run\n")
+    if "[FILL IN]" in CHARTER.read_text():
+        print(f"\nAlmost done. Open {CHARTER} and replace each [FILL IN] with your answer. Then: python3 reactor.py run\n")
+    else:
+        print("\nDone. Next: python3 reactor.py run\n")
 
 
 def service():
